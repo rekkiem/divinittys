@@ -75,3 +75,9 @@ env.zip
 
 # Respaldos de código con marcas de tiempo en subcarpetas (ej. src/lib/...)
 *.backup-*
+# backups / rescate migración (nunca al repo)
+base.tar.gz
+backup_manifest
+logical-export-*.tar.gz
+host-odds-*.tar.gz
+*.dump
