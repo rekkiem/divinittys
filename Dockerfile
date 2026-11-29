@@ -74,6 +74,11 @@ ENV MEILISEARCH_API_KEY="build-time-stub"
 ENV AUTH_SECRET="build-time-stub-not-used-at-runtime"
 ENV AUTH_GOOGLE_ID="build-time-stub"
 ENV AUTH_GOOGLE_SECRET="build-time-stub"
+
+# Flags NEXT_PUBLIC_*: Next las INCRUSTA en el bundle durante `next build`;
+# cambiar la variable en runtime no tiene efecto. Se pasan como build args.
+ARG NEXT_PUBLIC_ENABLE_DARK_MODE=false
+ENV NEXT_PUBLIC_ENABLE_DARK_MODE=$NEXT_PUBLIC_ENABLE_DARK_MODE
 RUN npm run build
 
 FROM base AS production

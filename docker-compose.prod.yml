@@ -56,6 +56,7 @@ services:
       target: production
       args:
         NEXT_TELEMETRY_DISABLED: "1"
+        NEXT_PUBLIC_ENABLE_DARK_MODE: ${NEXT_PUBLIC_ENABLE_DARK_MODE:-false}
     container_name: divinittys_app
     restart: unless-stopped
     expose:

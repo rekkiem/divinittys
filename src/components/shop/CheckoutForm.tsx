@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { Truck, CreditCard, MapPin, User, Loader2, ShieldCheck, Gift } from 'lucide-react';
 import { useCartStore } from '@/hooks/useCart';
+import { useAuthStore } from '@/hooks/useAuth';
 import { formatCLP } from '@/lib/utils/api';
 import { CHILE_REGION_NAMES, communesForRegion } from '@/lib/chile/geo';
 import toast from 'react-hot-toast';
@@ -19,7 +20,8 @@ type SavedAddress = {
 
 export default function CheckoutForm() {
   const router = useRouter();
-  const { items, total, accessToken } = useCartStore() as any;
+  const { items, total } = useCartStore() as any;
+  const accessToken = useAuthStore((s) => s.accessToken);
   const [loading, setLoading] = useState(false);
   const [shippingQuote, setShippingQuote] = useState<ShippingQuote | null>(null);
   const [quoting, setQuoting] = useState(false);
@@ -182,9 +184,11 @@ export default function CheckoutForm() {
     setLoading(true);
     try {
       const { firstName, lastName } = splitName(form.name);
+      const orderHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (accessToken) orderHeaders.Authorization = `Bearer ${accessToken}`;
       const orderRes = await fetch('/api/orders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: orderHeaders,
         credentials: 'include',
         body: JSON.stringify({
           items: items.map((i: any) => ({ productId: i.id, variantId: i.variantId, quantity: i.quantity })),
