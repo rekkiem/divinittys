@@ -20,7 +20,7 @@ type SavedAddress = {
 
 export default function CheckoutForm() {
   const router = useRouter();
-  const { items, total } = useCartStore();
+  const { items, total } = useCartStore() as any;
   const accessToken = useAuthStore((s) => s.accessToken);
   const [loading, setLoading] = useState(false);
   const [shippingQuote, setShippingQuote] = useState<ShippingQuote | null>(null);
@@ -77,7 +77,7 @@ export default function CheckoutForm() {
           if (typeof payload.firstOrderEligible === 'boolean') {
             setFirstOrderEligible(payload.firstOrderEligible);
           }
-          const def = addresses.find((a: SavedAddress) => a.isDefault) || addresses[0];
+          const def = addresses.find((a: any) => a.isDefault) || addresses[0];
           const src = def || last;
           setForm((f) => ({
             ...f,
@@ -191,7 +191,7 @@ export default function CheckoutForm() {
         headers: orderHeaders,
         credentials: 'include',
         body: JSON.stringify({
-          items: items.map((i) => ({ productId: i.id, variantId: i.variantId, quantity: i.quantity })),
+          items: items.map((i: any) => ({ productId: i.id, variantId: i.variantId, quantity: i.quantity })),
           shippingData: {
             firstName, lastName, street: form.street, number: form.number, apartment: form.apartment,
             commune: form.commune, city: form.city, region: form.region, phone: form.phone, email: form.email,
@@ -242,9 +242,8 @@ export default function CheckoutForm() {
       } else {
         throw new Error('No se pudo iniciar el pago.');
       }
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Error al procesar el pago.';
-      toast.error(message);
+    } catch (err: any) {
+      toast.error(err?.message || 'Error al procesar el pago.');
     } finally {
       setLoading(false);
     }
@@ -377,10 +376,10 @@ export default function CheckoutForm() {
           </h3>
           <div className="grid sm:grid-cols-2 gap-4">
             {[
-              { id: 'WEBPAY' as const, label: 'Webpay Plus', sub: 'Transbank · Débito/Crédito/Cuotas', badge: 'Recomendado' },
-              { id: 'MERCADOPAGO' as const, label: 'MercadoPago', sub: 'Débito/Crédito/Transferencia', badge: '' },
+              { id: 'WEBPAY', label: 'Webpay Plus', sub: 'Transbank · Débito/Crédito/Cuotas', badge: 'Recomendado' },
+              { id: 'MERCADOPAGO', label: 'MercadoPago', sub: 'Débito/Crédito/Transferencia', badge: '' },
             ].map((method) => (
-              <button key={method.id} onClick={() => setPaymentMethod(method.id)}
+              <button key={method.id} onClick={() => setPaymentMethod(method.id as any)}
                 className={`p-4 rounded-xl border-2 text-left transition-all ${
                   paymentMethod === method.id ? 'border-primary-500 bg-primary-50' : 'border-champagne-200 hover:border-primary-300'
                 }`}>
@@ -398,69 +397,51 @@ export default function CheckoutForm() {
             ))}
           </div>
           <div className="flex items-center gap-2 mt-4 p-3 rounded-xl bg-green-50 border border-green-200">
-            <ShieldCheck className="w-4 h-4 text-green-600" />
-            <p className="font-sans text-xs text-green-700">Pago 100% seguro. Tus datos están protegidos.</p>
+            <ShieldCheck className="w-4 h-4 text-green-600 shrink-0" />
+            <p className="font-sans text-xs text-green-700">Tu pago está 100% protegido. Usamos encriptación SSL de 256 bits.</p>
           </div>
         </div>
       </div>
 
       <div className="lg:col-span-1">
-        <div className="bg-white rounded-2xl border border-champagne-200 p-6 sticky top-24">
-          <h3 className="font-sans font-bold text-charcoal-700 mb-4">Resumen</h3>
-          <div className="space-y-3 mb-4 max-h-64 overflow-y-auto">
-            {items.map((item) => (
-              <div key={`${item.id}-${item.variantId || ''}`} className="flex gap-3">
-                <div className="relative w-14 h-14 rounded-lg overflow-hidden bg-champagne-50 shrink-0">
+        <div className="sticky top-24 bg-white rounded-2xl border border-champagne-200 p-6 space-y-5">
+          <h3 className="font-sans font-bold text-charcoal-700">Resumen del pedido</h3>
+          <div className="space-y-3 max-h-64 overflow-y-auto">
+            {items.map((item: any) => (
+              <div key={item.id} className="flex gap-3">
+                <div className="w-12 h-12 rounded-lg bg-champagne-100 overflow-hidden shrink-0">
                   {item.image ? (
-                    <Image src={item.image} alt={item.name} fill className="object-cover" sizes="56px" />
-                  ) : null}
+                    <Image src={item.image} alt={item.name} width={48} height={48} className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center">
+                      <span className="font-display text-lg text-primary-300">D</span>
+                    </div>
+                  )}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="font-sans text-sm text-charcoal-700 line-clamp-2">{item.name}</p>
-                  {item.variantName && (
-                    <p className="font-sans text-xs text-charcoal-400">{item.variantName}</p>
-                  )}
-                  <p className="font-sans text-xs text-charcoal-500">x{item.quantity}</p>
+                  <p className="font-sans text-xs font-medium text-charcoal-700 line-clamp-2">{item.name}</p>
+                  <p className="font-sans text-xs text-charcoal-400">x{item.quantity}</p>
                 </div>
-                <p className="font-sans text-sm font-semibold text-charcoal-700 shrink-0">
-                  {formatCLP(item.price * item.quantity)}
-                </p>
+                <span className="font-sans text-xs font-bold text-charcoal-700 shrink-0">{formatCLP(item.price * item.quantity)}</span>
               </div>
             ))}
           </div>
           <div className="border-t border-champagne-100 pt-4 space-y-2">
             <div className="flex justify-between font-sans text-sm text-charcoal-500">
-              <span>Subtotal</span>
-              <span>{formatCLP(subtotal)}</span>
+              <span>Subtotal</span><span>{formatCLP(subtotal)}</span>
             </div>
             <div className="flex justify-between font-sans text-sm text-charcoal-500">
               <span>Envío</span>
-              <span>{shipping === 0 ? 'Gratis' : formatCLP(shipping)}</span>
+              <span>{qualifiesFree ? (showFirstOrderBanner ? 'Gratis (1ª compra)' : 'Gratis') : shipping > 0 ? formatCLP(shipping) : 'Por calcular'}</span>
             </div>
-            <div className="flex justify-between font-sans font-bold text-charcoal-700 text-base pt-2">
-              <span>Total</span>
-              <span className="text-primary-600">{formatCLP(orderTotal)}</span>
+            <div className="flex justify-between font-sans font-bold text-charcoal-700 text-lg border-t border-champagne-100 pt-2">
+              <span>Total</span><span className="text-primary-600">{formatCLP(orderTotal)}</span>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={placeOrder}
-            disabled={loading || (!qualifiesFree && !shippingQuote)}
-            className="btn-primary w-full mt-6 disabled:opacity-50"
-          >
-            {loading ? (
-              <span className="inline-flex items-center gap-2">
-                <Loader2 className="w-4 h-4 animate-spin" /> Procesando…
-              </span>
-            ) : (
-              'Pagar ahora'
-            )}
+          <button onClick={placeOrder} disabled={loading || !form.name || !form.email || !form.street || !form.commune || !form.region}
+            className="w-full btn-primary flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
+            {loading ? (<><Loader2 className="w-4 h-4 animate-spin" /> Procesando...</>) : (<><CreditCard className="w-4 h-4" /> Pagar {formatCLP(orderTotal)}</>)}
           </button>
-          {!qualifiesFree && !shippingQuote && (
-            <p className="font-sans text-xs text-charcoal-400 mt-2 text-center">
-              Cotiza el envío antes de pagar
-            </p>
-          )}
         </div>
       </div>
     </div>
