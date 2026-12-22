@@ -9,6 +9,8 @@ const TOKEN_FILE =
     ? '/app/.oauth/ml-tokens.json'
     : '.oauth/ml-tokens.json');
 const BATCH_SIZE = 20;
+const BUILD_GIT_SHA = process.env.ML_SYNC_GIT_SHA || process.env.GIT_SHA || 'unknown';
+const BUILD_GIT_BRANCH = process.env.ML_SYNC_GIT_BRANCH || 'unknown';
 
 type TokenData = {
   access_token: string;
@@ -124,7 +126,9 @@ function resolveBasePrice(item: any, mlVariants: MercadoLibreVariation[], fallba
 async function main() {
   console.log('DIVINITTYS — SYNC MERCADOLIBRE STOCK + PRICE + VARIANTS');
   console.log('(basePrice se omite si isOnSale=true; stock siempre se sincroniza)');
+  console.log(`Build/git: ${BUILD_GIT_SHA} (${BUILD_GIT_BRANCH})`);
   console.log(`Token file: ${TOKEN_FILE}`);
+  console.log(`API: GET /items/bulk?ids=…`);
   let token = await getToken();
   const products = await prisma.product.findMany({
     where: {
@@ -159,6 +163,9 @@ async function main() {
     for (const result of items) {
       try {
         if (!itemOk(result)) {
+          const st = result?.status_code ?? result?.code ?? '?';
+          const rid = result?.id ?? result?.body?.id ?? 'item';
+          console.error(`  [SKIP] ${rid} status=${st}`);
           errors++;
           continue;
         }
@@ -348,6 +355,7 @@ async function main() {
   }
 
   console.log('');
+  console.log(`Build/git:               ${BUILD_GIT_SHA} (${BUILD_GIT_BRANCH})`);
   console.log(`Actualizados:             ${updated}`);
   console.log(`  - precio:               ${priceChanged}`);
   console.log(`  - stock:                ${stockChanged}`);
