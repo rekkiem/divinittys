@@ -61,18 +61,35 @@ async function getToken(): Promise<string> {
   return tokenExpired(data) ? refreshToken() : data.access_token;
 }
 
+/** Multiget vía /items/bulk (reemplazo oficial de /items?ids= desde oct 2026). */
 async function fetchItems(itemIds: string[], token: string): Promise<any[]> {
-  const url = `https://api.mercadolibre.com/items?ids=${itemIds.join(',')}`;
-  let response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  const url = `https://api.mercadolibre.com/items/bulk?ids=${itemIds.join(',')}`;
+  let response = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+    },
+  });
   if (response.status === 401) {
     token = await refreshToken();
-    response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+      },
+    });
   }
   const text = await response.text();
-  if (!response.ok) throw new Error(`ML ${response.status}: ${text}`);
+  if (!response.ok) throw new Error(`ML ${response.status}: ${text.slice(0, 500)}`);
   const result = JSON.parse(text);
   if (!Array.isArray(result)) throw new Error(`Respuesta inesperada de ML: ${text.slice(0, 500)}`);
   return result;
+}
+
+/** status_code (bulk) o code (legacy). */
+function itemOk(result: any): boolean {
+  const status = result?.status_code ?? result?.code;
+  return status === 200 && !!result?.body;
 }
 
 async function updateAggregateStock(productId: string, tx: any) {
@@ -141,12 +158,14 @@ async function main() {
 
     for (const result of items) {
       try {
-        if (!result || result.code !== 200 || !result.body) {
+        if (!itemOk(result)) {
           errors++;
           continue;
         }
         const item = result.body;
-        const product = products.find((p) => p.sku === `ML-${item.id}`);
+        // bulk incluye id en raíz; body.id sigue siendo el item id ML
+        const itemId = String(item.id ?? result.id ?? '');
+        const product = products.find((p) => p.sku === `ML-${itemId}`);
         if (!product) continue;
 
         const mlVariants = Array.isArray(item.variations)
@@ -300,7 +319,7 @@ async function main() {
         }
       } catch (error: any) {
         errors++;
-        console.error(`Error ${result?.body?.id || 'item'}: ${error.message}`);
+        console.error(`Error ${result?.body?.id || result?.id || 'item'}: ${error.message}`);
       }
     }
   }
