@@ -113,6 +113,10 @@ services:
       MINIO_ENDPOINT: minio
       MINIO_PORT: "9000"
       MINIO_USE_SSL: "false"
+      ML_TOKEN_FILE: /app/.oauth/ml-tokens.json
+    volumes:
+      # rw: refresh de token OAuth ML si algún worker lo necesita
+      - ./.oauth:/app/.oauth
     depends_on:
       postgres:
         condition: service_healthy
@@ -123,6 +127,7 @@ services:
 
   # One-off administrative tooling. Not started by the normal stack.
   # Use: docker compose ... run --rm importer ...
+  # Sync ML stock: bash scripts/run-ml-stock-sync.sh (cron)
   importer:
     build:
       context: .
@@ -143,8 +148,11 @@ services:
       MINIO_ENDPOINT: minio
       MINIO_PORT: "9000"
       MINIO_USE_SSL: "false"
+      ML_TOKEN_FILE: /app/.oauth/ml-tokens.json
     volumes:
       - ./imports:/app/imports:ro
+      # rw obligatorio: sync-ml-stock refresca el token y escribe ml-tokens.json
+      - ./.oauth:/app/.oauth
     depends_on:
       postgres:
         condition: service_healthy

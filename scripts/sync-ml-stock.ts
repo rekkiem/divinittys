@@ -3,7 +3,11 @@ import { PrismaClient } from '@prisma/client';
 import { type MercadoLibreVariation } from '../src/lib/mercadolibre/variants';
 
 const prisma = new PrismaClient();
-const TOKEN_FILE = '/app/.oauth/ml-tokens.json';
+const TOKEN_FILE =
+  process.env.ML_TOKEN_FILE ||
+  (fs.existsSync('/app/.oauth/ml-tokens.json')
+    ? '/app/.oauth/ml-tokens.json'
+    : '.oauth/ml-tokens.json');
 const BATCH_SIZE = 20;
 
 type TokenData = {
@@ -103,12 +107,13 @@ function resolveBasePrice(item: any, mlVariants: MercadoLibreVariation[], fallba
 async function main() {
   console.log('DIVINITTYS — SYNC MERCADOLIBRE STOCK + PRICE + VARIANTS');
   console.log('(basePrice se omite si isOnSale=true; stock siempre se sincroniza)');
+  console.log(`Token file: ${TOKEN_FILE}`);
   let token = await getToken();
-const products = await prisma.product.findMany({
-  where: {
-    sku: { startsWith: 'ML-MLC' },
-    duplicateOfId: null, // no sincronizar ni reactivar duplicados marcados
-  },
+  const products = await prisma.product.findMany({
+    where: {
+      sku: { startsWith: 'ML-MLC' },
+      duplicateOfId: null, // no sincronizar ni reactivar duplicados marcados
+    },
     include: { inventory: true, variants: true },
     orderBy: { sku: 'asc' },
   });
