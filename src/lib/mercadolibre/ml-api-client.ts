@@ -143,16 +143,28 @@ export class MlApiClient {
     return this.fetchWithRetry(url);
   }
 
-  /** Multiget de items (mismo patrón que sync-ml-stock). */
+  /**
+   * Multiget de items.
+   * Desde oct 2026 ML deprecó /items?ids= → usar /items/bulk?ids=
+   * Respuesta: array de { id, status_code, body } (antes code en lugar de status_code).
+   */
   async getItems(itemIds: string[]): Promise<any[]> {
     if (itemIds.length === 0) return [];
     await this.ensureToken();
-    const url = `${this.baseUrl}/items?ids=${itemIds.join(',')}`;
+    const url = `${this.baseUrl}/items/bulk?ids=${itemIds.join(',')}`;
     const result = await this.fetchWithRetry(url);
     if (!Array.isArray(result)) {
-      throw new Error(`Respuesta inesperada de ML multiget: ${JSON.stringify(result).slice(0, 200)}`);
+      throw new Error(
+        `Respuesta inesperada de ML bulk: ${JSON.stringify(result).slice(0, 200)}`
+      );
     }
-    return result;
+    // Normalizar status_code → code para callers que aún leen result.code
+    return result.map((row: any) => {
+      if (row && row.status_code != null && row.code == null) {
+        return { ...row, code: row.status_code };
+      }
+      return row;
+    });
   }
 
   private async fetchWithRetry(url: string, attempt = 1): Promise<any> {

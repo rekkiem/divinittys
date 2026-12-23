@@ -3,8 +3,14 @@ import { PrismaClient } from '@prisma/client';
 import { type MercadoLibreVariation } from '../src/lib/mercadolibre/variants';
 
 const prisma = new PrismaClient();
-const TOKEN_FILE = '/app/.oauth/ml-tokens.json';
+const TOKEN_FILE =
+  process.env.ML_TOKEN_FILE ||
+  (fs.existsSync('/app/.oauth/ml-tokens.json')
+    ? '/app/.oauth/ml-tokens.json'
+    : '.oauth/ml-tokens.json');
 const BATCH_SIZE = 20;
+const BUILD_GIT_SHA = process.env.ML_SYNC_GIT_SHA || process.env.GIT_SHA || 'unknown';
+const BUILD_GIT_BRANCH = process.env.ML_SYNC_GIT_BRANCH || 'unknown';
 
 type TokenData = {
   access_token: string;
@@ -57,18 +63,35 @@ async function getToken(): Promise<string> {
   return tokenExpired(data) ? refreshToken() : data.access_token;
 }
 
+/** Multiget vía /items/bulk (reemplazo oficial de /items?ids= desde oct 2026). */
 async function fetchItems(itemIds: string[], token: string): Promise<any[]> {
-  const url = `https://api.mercadolibre.com/items?ids=${itemIds.join(',')}`;
-  let response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  const url = `https://api.mercadolibre.com/items/bulk?ids=${itemIds.join(',')}`;
+  let response = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+    },
+  });
   if (response.status === 401) {
     token = await refreshToken();
-    response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+      },
+    });
   }
   const text = await response.text();
-  if (!response.ok) throw new Error(`ML ${response.status}: ${text}`);
+  if (!response.ok) throw new Error(`ML ${response.status}: ${text.slice(0, 500)}`);
   const result = JSON.parse(text);
   if (!Array.isArray(result)) throw new Error(`Respuesta inesperada de ML: ${text.slice(0, 500)}`);
   return result;
+}
+
+/** status_code (bulk) o code (legacy). */
+function itemOk(result: any): boolean {
+  const status = result?.status_code ?? result?.code;
+  return status === 200 && !!result?.body;
 }
 
 async function updateAggregateStock(productId: string, tx: any) {
@@ -103,12 +126,15 @@ function resolveBasePrice(item: any, mlVariants: MercadoLibreVariation[], fallba
 async function main() {
   console.log('DIVINITTYS — SYNC MERCADOLIBRE STOCK + PRICE + VARIANTS');
   console.log('(basePrice se omite si isOnSale=true; stock siempre se sincroniza)');
+  console.log(`Build/git: ${BUILD_GIT_SHA} (${BUILD_GIT_BRANCH})`);
+  console.log(`Token file: ${TOKEN_FILE}`);
+  console.log(`API: GET /items/bulk?ids=…`);
   let token = await getToken();
-const products = await prisma.product.findMany({
-  where: {
-    sku: { startsWith: 'ML-MLC' },
-    duplicateOfId: null, // no sincronizar ni reactivar duplicados marcados
-  },
+  const products = await prisma.product.findMany({
+    where: {
+      sku: { startsWith: 'ML-MLC' },
+      duplicateOfId: null, // no sincronizar ni reactivar duplicados marcados
+    },
     include: { inventory: true, variants: true },
     orderBy: { sku: 'asc' },
   });
@@ -136,12 +162,17 @@ const products = await prisma.product.findMany({
 
     for (const result of items) {
       try {
-        if (!result || result.code !== 200 || !result.body) {
+        if (!itemOk(result)) {
+          const st = result?.status_code ?? result?.code ?? '?';
+          const rid = result?.id ?? result?.body?.id ?? 'item';
+          console.error(`  [SKIP] ${rid} status=${st}`);
           errors++;
           continue;
         }
         const item = result.body;
-        const product = products.find((p) => p.sku === `ML-${item.id}`);
+        // bulk incluye id en raíz; body.id sigue siendo el item id ML
+        const itemId = String(item.id ?? result.id ?? '');
+        const product = products.find((p) => p.sku === `ML-${itemId}`);
         if (!product) continue;
 
         const mlVariants = Array.isArray(item.variations)
@@ -295,7 +326,7 @@ const products = await prisma.product.findMany({
         }
       } catch (error: any) {
         errors++;
-        console.error(`Error ${result?.body?.id || 'item'}: ${error.message}`);
+        console.error(`Error ${result?.body?.id || result?.id || 'item'}: ${error.message}`);
       }
     }
   }
@@ -324,6 +355,7 @@ const products = await prisma.product.findMany({
   }
 
   console.log('');
+  console.log(`Build/git:               ${BUILD_GIT_SHA} (${BUILD_GIT_BRANCH})`);
   console.log(`Actualizados:             ${updated}`);
   console.log(`  - precio:               ${priceChanged}`);
   console.log(`  - stock:                ${stockChanged}`);
